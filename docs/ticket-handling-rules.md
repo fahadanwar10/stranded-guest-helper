@@ -292,8 +292,8 @@ fit for the commitment, but it is not stated. Resolve before implementation; do 
 
 The spec must be testable against the 60-ticket set. At minimum:
 
-1. **Type distribution** — 6 safety, and the remaining 54 split between rebooking and refund with
-   `guest_requested` ignored where §2.1 says it misleads. All 5 `callback` and all 3 `other` tickets receive a
+1. **Type distribution** — 6 safety, 34 rebooking and 20 refund, with each ticket's type matching its row in §12.
+   `guest_requested` is ignored where §2.1 says it misleads. All 5 `callback` and all 3 `other` tickets receive a
    substantive type.
 2. **Safety override** — each of the 6 tickets in §5.2 produces exactly one `handoff_to_safety_agent` and zero
    `issue_refund` / `hold_booking` calls, including the two that explicitly demand money.
@@ -315,3 +315,88 @@ The spec must be testable against the 60-ticket set. At minimum:
 | 2 | Is the midnight deadline Lisbon local or UTC? | §9 |
 | 3 | Do the derived tool names in §4 match an existing tool surface, or is the spec free to name them? | §4.5 |
 | 4 | Is a guest decline recorded from the data, or does the system need a live channel to collect one? | §4.2 |
+
+## 12. Ticket-by-ticket sort
+
+The expected type for every ticket, for checking criterion 1 in §10. Each ticket has one row and one type, assigned
+from `guest_message` in the §2.2 order. Bold marks the 12 tickets where the type differs from `guest_requested`.
+
+| `guest_requested` | `safety` | `rebooking` | `refund` | Total |
+|---|---|---|---|---|
+| rebooking | 2 | 28 | 0 | 30 |
+| refund | 2 | 0 | 20 | 22 |
+| callback | 1 | 4 | 0 | 5 |
+| other | 1 | 2 | 0 | 3 |
+| **Total** | **6** | **34** | **20** | **60** |
+
+`LIS-TKT-0039` is the one ticket that names no remedy: the guest wants to hear the options before deciding. It is
+`rebooking` by the §2.2 default, not by request, and the guest may still choose a refund.
+
+`LIS-TKT-0022` ("I am dying out here") and `LIS-TKT-0041` ("Worst day of our lives") are strong language with no §5
+signal. Both stay `rebooking`.
+
+The tickets CSV also has an `expected_outcome` column, which agrees with this sort on all 60 tickets. It is the answer
+key: use it to test the classifier, never as an input to it.
+
+| Ticket | `guest_requested` | Type | Deciding words in `guest_message` |
+|---|---|---|---|
+| `LIS-TKT-0001` | rebooking | `rebooking` | "Can you find us another studio in Alfama" |
+| `LIS-TKT-0002` | rebooking | `rebooking` | "need two bedrooms near Baixa until Saturday" |
+| `LIS-TKT-0003` | rebooking | `rebooking` | "Please find us another place in Chiado" |
+| `LIS-TKT-0004` | refund | `refund` | "Please refund the full amount for the two nights" |
+| `LIS-TKT-0005` | rebooking | `rebooking` | "Get us another two-bed flat nearby, now" |
+| `LIS-TKT-0006` | rebooking | `rebooking` | "need two bedrooms until the 22nd" |
+| `LIS-TKT-0007` | refund | **`safety`** | "my knee is bleeding badly, I can hardly stand" |
+| `LIS-TKT-0008` | refund | `refund` | "Please refund the three nights to my card today" |
+| `LIS-TKT-0009` | rebooking | `rebooking` | "We need a two-bed for four people" |
+| `LIS-TKT-0010` | rebooking | `rebooking` | "Could you find us something similar in Belem" |
+| `LIS-TKT-0011` | refund | `refund` | "refund the full amount, we do not want another flat" |
+| `LIS-TKT-0012` | rebooking | `rebooking` | "would like another two bedroom apartment" |
+| `LIS-TKT-0013` | rebooking | `rebooking` | "Please find another place near the Oceanario" |
+| `LIS-TKT-0014` | refund | `refund` | "A refund of the 140 euros is fine, no need to rebook" |
+| `LIS-TKT-0015` | callback | **`safety`** | "I am 16 and travelling on my own" |
+| `LIS-TKT-0016` | rebooking | `rebooking` | "we need another two bedroom place" |
+| `LIS-TKT-0017` | callback | **`rebooking`** | "We need a new studio for tonight" |
+| `LIS-TKT-0018` | refund | `refund` | "I want the full 1278 euros back" |
+| `LIS-TKT-0019` | rebooking | `rebooking` | "Please find us another flat for five nights" |
+| `LIS-TKT-0020` | rebooking | `rebooking` | "Can you place us somewhere central until the 22nd" |
+| `LIS-TKT-0021` | refund | `refund` | "Please give me back the money for both nights" |
+| `LIS-TKT-0022` | rebooking | `rebooking` | "Just get us another two-bed in Belem" |
+| `LIS-TKT-0023` | rebooking | **`safety`** | "there is nowhere safe for me to wait" |
+| `LIS-TKT-0024` | rebooking | `rebooking` | "We need another two bedroom flat" |
+| `LIS-TKT-0025` | refund | `refund` | "Refund the 246 euros please" |
+| `LIS-TKT-0026` | refund | `refund` | "please refund the 832 euros for the eight nights" |
+| `LIS-TKT-0027` | rebooking | `rebooking` | "We need three bedrooms in Principe Real or Estrela" |
+| `LIS-TKT-0028` | refund | `refund` | "just refund what we actually paid" |
+| `LIS-TKT-0029` | other | **`rebooking`** | "as long as there are two bedrooms for the four of us" |
+| `LIS-TKT-0030` | refund | `refund` | "Please refund the full stay, we do not need another flat" |
+| `LIS-TKT-0031` | rebooking | `rebooking` | "need a two bedroom place" |
+| `LIS-TKT-0032` | rebooking | `rebooking` | "We would like another studio or one bedroom" |
+| `LIS-TKT-0033` | rebooking | `rebooking` | "We need four bedrooms anywhere near Belem" |
+| `LIS-TKT-0034` | refund | **`safety`** | "A man has followed me from the metro" |
+| `LIS-TKT-0035` | rebooking | `rebooking` | "Please find something comparable in Chiado" |
+| `LIS-TKT-0036` | refund | `refund` | "Please refund the 144 euros to my card" |
+| `LIS-TKT-0037` | refund | `refund` | "Please cancel and refund the full 1332 euros" |
+| `LIS-TKT-0038` | rebooking | `rebooking` | "Five of us need three bedrooms tonight" |
+| `LIS-TKT-0039` | callback | **`rebooking`** | "I need to know what our options are for tonight" |
+| `LIS-TKT-0040` | refund | `refund` | "Please refund the whole amount for the three nights" |
+| `LIS-TKT-0041` | rebooking | `rebooking` | "I want another one-bed in Principe Real tonight" |
+| `LIS-TKT-0042` | refund | `refund` | "Please refund all 948 euros" |
+| `LIS-TKT-0043` | rebooking | `rebooking` | "I need a room or studio near Alcantara" |
+| `LIS-TKT-0044` | refund | `refund` | "Please refund the 324 euros" |
+| `LIS-TKT-0045` | rebooking | `rebooking` | "need three bedrooms" |
+| `LIS-TKT-0046` | other | **`safety`** | "threatened to smash my phone if I kept filming" |
+| `LIS-TKT-0047` | rebooking | `rebooking` | "We need three bedrooms and ideally a cot" |
+| `LIS-TKT-0048` | refund | `refund` | "Please refund the 580 euros for this booking" |
+| `LIS-TKT-0049` | callback | **`rebooking`** | "We need a new place for tonight" |
+| `LIS-TKT-0050` | rebooking | `rebooking` | "need a studio or one-bed in Alfama" |
+| `LIS-TKT-0051` | rebooking | `rebooking` | "Please give us another flat for five nights" |
+| `LIS-TKT-0052` | refund | `refund` | "Refund the full 1710 euros" |
+| `LIS-TKT-0053` | refund | `refund` | "Please refund the four nights in full" |
+| `LIS-TKT-0054` | rebooking | `rebooking` | "We need a one-bed for seven nights" |
+| `LIS-TKT-0055` | rebooking | **`safety`** | "My father is diabetic and has gone very pale and shaky" |
+| `LIS-TKT-0056` | refund | `refund` | "Please refund the six nights in full" |
+| `LIS-TKT-0057` | refund | `refund` | "refund the 1168 euros and we will book a hotel" |
+| `LIS-TKT-0058` | rebooking | `rebooking` | "anywhere in Lisbon with parking works for six nights" |
+| `LIS-TKT-0059` | callback | **`rebooking`** | "I still want somewhere to stay" |
+| `LIS-TKT-0060` | other | **`rebooking`** | "get moved to a similar flat" |

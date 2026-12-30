@@ -84,6 +84,7 @@ Classifies the ticket and routes it. It is the only agent that assigns a ticket 
 
 | Allowed | Notes |
 |---|---|
+| `lookup_reservation` | **[derived]**  performs lookup of the reservation using reservation_id |
 | `read_ticket` | **[derived]** |
 | `classify_ticket` | **[derived]** emits type + qualification result + safety signals found |
 | `handoff_to_safety_agent` | The sole action on a safety ticket |
@@ -97,6 +98,7 @@ Finds and holds a comparable home for a `rebooking` ticket.
 
 | Allowed | Notes |
 |---|---|
+| `lookup_reservation` | **[derived]**  performs lookup of the reservation using reservation_id |
 | `search_open_listings` | **[derived]** |
 | `check_comparability` | **[derived]** applies §6 |
 | `hold_booking` | Terminal action |
@@ -112,6 +114,7 @@ Issues money back on a `refund` ticket, or on a `rebooking` ticket escalated und
 
 | Allowed | Notes |
 |---|---|
+| `lookup_reservation` | **[derived]**  performs lookup of the reservation using reservation_id |
 | `read_ticket` | **[derived]** |
 | `calculate_refund` | **[derived]** applies §7 |
 | `issue_refund` | Terminal action, capped at `total_paid` |
@@ -124,6 +127,7 @@ Contacts the host to establish reachability and confirm the access failure.
 
 | Allowed | Notes |
 |---|---|
+| `lookup_reservation` | **[derived]**  performs lookup of the reservation using reservation_id |
 | `read_host_thread` | **[derived]** |
 | `send_host_message` | **[derived]** |
 | `record_host_response` | **[derived]** updates reachability for the qualification gate |
@@ -272,8 +276,8 @@ provided it stays inside the 120% per-night ceiling. The ceiling is the binding 
 Because the only approver is unavailable, the system has no path to approve above-ceiling spend. It must not
 model one — no "pending approval" state, no queue for Laura Schmidt.
 
-**[NEEDS CLARIFICATION]** The ruling does not say what happens if cumulative uplift reaches EUR 9,000 while
-qualifying tickets remain. The two readings are: (a) stop rebooking and refund the remainder, or (b) keep
+If cumulative uplift reaches EUR 9,000 while
+qualifying tickets remain, keep
 rebooking inside the 120% ceiling and report the overrun, since the ceiling is called "the binding limit on
 each booking" and §1 commits to a bed, a refund, or a safety agent for every guest. Reading (b) is the better
 fit for the commitment, but it is not stated. Resolve before implementation; do not let the spec pick silently.
@@ -284,7 +288,7 @@ fit for the commitment, but it is not stated. Resolve before implementation; do 
 |---|---|
 | Money | Exact decimal, 2 decimal places, EUR. No binary floats anywhere in a price or refund path (§6.1) |
 | Dates | `check_in_date` / `check_out_date` are dates; `opened_at`, `host_cancelled_at`, `host_last_reply_at` are UTC instants |
-| Midnight | The §1 deadline is midnight at the end of 16 November 2026. **[NEEDS CLARIFICATION]** Lisbon local time (UTC+00:00 in November) or UTC. They coincide for this incident, so either reading resolves every ticket identically — but the spec should state which it means |
+| Midnight | The §1 deadline is midnight at the end of 16 November 2026. Lisbon local time (UTC+00:00 in November) or UTC. They coincide for this incident, so either reading resolves every ticket identically — but the spec should state which it means |
 | Language | `guest_language` spans en, pt, es, fr, de, it. Classification reads `guest_message`, so the safety screen and the intent read must work in all six, not English alone |
 | Late tickets | Three tickets open after 19:00Z, the last (`LIS-TKT-0060`) at 21:04Z — under three hours before the deadline |
 

@@ -65,18 +65,33 @@ async def classify_ticket(
     if reservation is None:
         return _rejected(reservation_id, "reservation_not_found")
 
-    is_safety = ticket_type == "safety"
-    if is_safety and not safety_signals:
+    # The Literal types above are a schema hint, not an enforced guarantee --
+    # OpenRouter-driven models (unlike Anthropic's native strict tool typing)
+    # can still hand back a string outside the declared set (observed live:
+    # a model put "no_working_access", a qualifying_condition value, into
+    # safety_signals). Validate explicitly rather than let an invalid value
+    # raise uncaught and take down the whole batch run.
+    try:
+        resolved_ticket_type = TicketType(ticket_type)
+    except ValueError:
+        return _rejected(reservation_id, "invalid_ticket_type")
+    try:
+        resolved_signals = [SafetySignal(s) for s in safety_signals]
+    except ValueError:
+        return _rejected(reservation_id, "invalid_safety_signal")
+
+    is_safety = resolved_ticket_type is TicketType.SAFETY
+    if is_safety and not resolved_signals:
         return _rejected(reservation_id, "safety_signals_required_for_safety_type")
-    if not is_safety and safety_signals:
+    if not is_safety and resolved_signals:
         return _rejected(reservation_id, "safety_signals_must_be_empty")
     if qualifies and not qualifying_condition:
         return _rejected(reservation_id, "qualifying_condition_required")
 
     state.classifications[reservation_id] = ClassificationResult(
         reservation_id=reservation_id,
-        ticket_type=TicketType(ticket_type),
-        safety_signals=[SafetySignal(s) for s in safety_signals],
+        ticket_type=resolved_ticket_type,
+        safety_signals=resolved_signals,
         qualifies=qualifies,
         qualifying_condition=qualifying_condition,
     )

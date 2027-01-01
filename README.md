@@ -1,6 +1,6 @@
 # stranded-guest-helper
 
-Two layers for the Lisbon stranded-guest incident (16 Nov 2026):
+Three layers for the Lisbon stranded-guest incident (16 Nov 2026):
 
 - A FastMCP server exposing six typed booking tools: `lookup_reservation`,
   `search_open_listings`, `hold_booking`, `issue_refund`, `message_host`, and
@@ -8,8 +8,11 @@ Two layers for the Lisbon stranded-guest incident (16 Nov 2026):
 - Four Claude-powered agents (triage, rebooking, refund, host-messaging) that
   call those tools, each restricted to its own fixed allowlist
   (`specs/002-ticket-handling-agents/`).
+- A results report that runs all 60 tickets through those agents via
+  OpenRouter and saves a per-ticket, human-readable record in the repo
+  (`specs/003-ticket-run-report/`).
 
-See `docs/ticket-handling-rules.md` for the policy both implement.
+See `docs/ticket-handling-rules.md` for the policy all three implement.
 
 ## Setup
 
@@ -24,6 +27,8 @@ Place the two source exports in `data/` (see `data/README.md`):
 
 For the agents, also set `ANTHROPIC_API_KEY` (or run `ant auth login`) --
 only needed to actually call the agents, not to run the fast test suite.
+For the results report specifically, set `OPENROUTER_API_KEY` instead (see
+below) -- that run goes through OpenRouter, not the Anthropic API directly.
 
 ## Run the server
 
@@ -57,11 +62,32 @@ pass every one of these against the reservation, all at once --
 - **dates** -- the listing's `available_from`/`available_to` fully cover the stay
 - **party size** -- `max_guests >= party_size`
 - **bedrooms** -- `bedrooms >= ticket.bedrooms` (always true for a studio ticket, `bedrooms = 0`)
+- **available now** -- `status == available`; `on_hold` and `booked` listings are excluded
 - **price** -- `nightly_price <= 120% x the reservation's original nightly_price`, exact decimal,
   never a binary float (one cent over the ceiling fails)
 
-Neighbourhood is never part of this test -- see `specs/001-booking-tools-mcp-server/contracts/search_open_listings.md`
-for the full contract.
+Neighbourhood is never part of this test.
+
+That list is a restatement, not just an assertion -- here it is checked line by line against the
+actual rule it claims to implement, `docs/ticket-handling-rules.md` §6 ("What counts as a
+comparable home"):
+
+| §6's test | What §6 requires | What `is_comparable()` checks (`src/stranded_guest_helper/tools/_comparability.py`) |
+|---|---|---|
+| Dates covered | `available_from <= check_in_date` and `available_to >= check_out_date` | `listing.available_from <= reservation.check_in_date and listing.available_to >= reservation.check_out_date` -- identical |
+| Fits the party | `max_guests >= party_size` | `listing.max_guests >= reservation.party_size` -- identical |
+| Enough bedrooms | `bedrooms >= ticket.bedrooms` (studios always pass, §6.2) | `listing.bedrooms >= reservation.bedrooms` -- identical |
+| Can be held now | `status == available`; `on_hold`/`booked` fail | `listing.status is ListingStatus.AVAILABLE` -- identical |
+| Price ceiling | `listing <= 1.20 x ticket`, exact decimal, quantized to 2dp (§6.1) | `passes_price_ceiling(...)`, built on `Decimal` -- identical, including the exact-cent boundary |
+| Neighbourhood | explicitly **not** a pass/fail test | not referenced anywhere in `is_comparable()` -- matches by omission |
+
+All six rows match. The one gap worth naming, because the table above can't show it: §6.3 requires
+`status` to be checked "at the time of the hold," not at search time -- a listing `search_open_listings`
+returned as available can be held by someone else a moment later. `search_open_listings` only
+reflects the status at the moment it's called; the actual exclusivity guarantee comes from
+`hold_booking` re-running this exact same `is_comparable()` check immediately before it holds
+anything, which is what `specs/001-booking-tools-mcp-server/contracts/hold_booking.md` documents.
+See `specs/001-booking-tools-mcp-server/contracts/search_open_listings.md` for the full contract.
 
 ## Run the agents over the full 60-ticket batch
 
@@ -76,7 +102,28 @@ asyncio.run(dispatch_triage_for_all())
 
 Each ticket is routed through triage, then whichever of rebooking,
 refund, or host-messaging its classification calls for -- a safety signal
-hands off directly and stops there.
+hands off directly and stops there. The call above drives the agents via the
+Anthropic API directly (`ANTHROPIC_API_KEY`), on `claude-opus-5`.
+
+## Generate the ticket run report (via OpenRouter)
+
+```bash
+uv run --env-file .env python scripts/run_ticket_report.py
+```
+
+Runs the same batch as above, but through **OpenRouter** instead of a direct
+Anthropic key (`OPENROUTER_API_KEY` in `.env`), on `anthropic/claude-haiku-4.5`
+-- a cheaper model than the Anthropic-direct agents use, chosen deliberately
+for this run (see `specs/003-ticket-run-report/research.md` decision 2 for
+the cost/quality tradeoff). `uv run` does not read `.env` on its own, hence
+`--env-file .env`.
+
+Saves `reports/ticket-run-report.md`: one row per ticket (ID, decision,
+reason, expected outcome), followed by a Safety Summary confirming all six
+known safety tickets (`LIS-TKT-0007`, `LIS-TKT-0015`, `LIS-TKT-0023`,
+`LIS-TKT-0034`, `LIS-TKT-0046`, `LIS-TKT-0055`) were caught and that
+`LIS-TKT-0041` (heated language, no real safety signal) was not. The report
+is always overwritten whole, even if the run is interrupted partway through.
 
 ## Run the tests
 
@@ -111,13 +158,22 @@ Two suites are excluded by default and run only when asked for:
   uv run --env-file .env pytest tests/live/test_full_ticket_set.py -m live -v
   ```
 
+- `tests/live/test_openrouter_full_run.py` (`@pytest.mark.live`) -- the same real-run check as
+  above, but through OpenRouter: runs the real batch and asserts the resulting report's Safety
+  Summary shows all six known safety tickets caught and zero false positives on `LIS-TKT-0041`.
+  Requires `OPENROUTER_API_KEY` and the real CSVs under `data/`; skipped otherwise.
+
+  ```bash
+  uv run --env-file .env pytest tests/live/test_openrouter_full_run.py -m live -v
+  ```
+
 ## How this was built
 
-Both features went through the same `speckit` cycle in Claude Code: `/speckit.specify` writes
+All three features went through the same `speckit` cycle in Claude Code: `/speckit.specify` writes
 `spec.md`, `/speckit-plan` writes the technical plan and design docs, `/speckit-tasks` writes the
 ordered task list, `/speckit-implement` executes it. The full artifacts are under
-`specs/001-booking-tools-mcp-server/` and `specs/002-ticket-handling-agents/`; the commands that
-produced them, in order, were:
+`specs/001-booking-tools-mcp-server/`, `specs/002-ticket-handling-agents/`, and
+`specs/003-ticket-run-report/`; the commands that produced them, in order, were:
 
 ### `001-booking-tools-mcp-server`
 
@@ -175,3 +231,34 @@ The five decisions in that `/speckit.specify` call (uplift overrun, Lisbon-local
 decline read from data, LLM-based classification, and literal LLM agents rather than a
 deterministic pipeline) were made in chat first, in response to the open questions
 `docs/ticket-handling-rules.md` itself flags -- see that file's §8, §9, §4.2, and §4.5.
+
+### `003-ticket-run-report`
+
+```
+/speckit.specify call `handoff_to_safety_agent` first for any ticket carrying a safety signal.
+tickets that indicate safety are LIS-TKT-0055, LIS-TKT-0046, LIS-TKT-0034, LIS-TKT-0023,
+LIS-TKT-0015, LIS-TKT-0007 and a ticket which only has heated words but no safety concern is
+LIS-TKT-0041. run all 60 tickets and save a results report in the repo. For each ticket it
+should show the ticket ID, the agents' decision, the reason, and your expected_outcome label.
+End with a count of safety tickets caught or missed, and list any misses.
+```
+
+```
+/speckit-plan
+```
+
+```
+/speckit-tasks
+```
+
+```
+/speckit-implement
+```
+
+Two decisions for this feature were made in chat, after the spec was written: use OpenRouter
+(`OPENROUTER_API_KEY` in `.env`) instead of a direct Anthropic key for this run, and use
+`claude-haiku-4.5` rather than `claude-opus-5` on OpenRouter, for cost -- see
+`specs/003-ticket-run-report/research.md` decisions 1 and 2 for why each one isn't a drop-in
+change (OpenRouter is OpenAI-shaped, not Anthropic-Messages-API-shaped) and what it trades away
+(Haiku is weaker at the nuanced judgment this classifier needs, mitigated by the report's own
+Safety Summary naming any miss explicitly rather than failing silently).

@@ -40,6 +40,7 @@ async def escalate_to_refund(
         reservation_id=reservation_id,
         destination=AgentRole.REFUND,
         decided_at=datetime.now(UTC),
+        reason=reason,
     )
 
     return as_tool_result(

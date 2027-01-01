@@ -12,6 +12,7 @@ from typing import Any
 from anthropic import AsyncAnthropic
 
 from stranded_guest_helper.agents.allowlists import build_tools_for
+from stranded_guest_helper.agents.openrouter_runner import run_via_openrouter
 from stranded_guest_helper.models import AgentRole
 
 # Imported for its register_derived_tool(...) side effect at import time
@@ -44,3 +45,15 @@ async def run_refund(reservation_id: str, booking_tools: dict[str, Any]) -> None
     )
     async for _message in runner:
         pass
+
+
+async def run_refund_via_openrouter(reservation_id: str, booking_tools: dict[str, Any]) -> None:
+    """Same agent, same SYSTEM_PROMPT, same allowlisted tools -- driven through
+    OpenRouter instead of the Anthropic API directly (003-ticket-run-report).
+    """
+    tools = build_tools_for(AgentRole.REFUND, booking_tools)
+    await run_via_openrouter(
+        system_prompt=SYSTEM_PROMPT,
+        tools=tools,
+        user_message=f"Refund reservation {reservation_id}.",
+    )

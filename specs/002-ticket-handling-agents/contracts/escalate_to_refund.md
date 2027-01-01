@@ -29,6 +29,11 @@ call `issue_refund` yourself; you are not allowed to."
 - Records a `RoutingDecision` with `destination = "refund"`, exactly as `route_to_agent` does for
   triage — this is the rebooking agent's equivalent action, since it is the one making the
   no-remedy-found call, not triage.
+- **Updated by `003-ticket-run-report`**: the `RoutingDecision` also now carries `reason` (the same
+  value passed in here) in its own `reason` field (`data-model.md` `RoutingDecision.reason`,
+  added in `specs/003-ticket-run-report/data-model.md`), so a later report can say *why* a ticket
+  was escalated, not just that it was. `route_to_agent`, by contrast, still leaves `reason` unset
+  — a direct type-based routing needs no further explanation beyond the ticket's own type.
 - MUST be called whenever `search_open_listings` returns no comparable listing for a qualifying
   reservation, or `record_guest_decline` recorded `declined: true` — the rebooking agent MUST NOT
   leave a ticket without either a hold or an escalation (rules doc §6.4 and §1's completion

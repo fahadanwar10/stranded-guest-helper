@@ -1,5 +1,5 @@
-ticket_id,check_in_date,check_out_date,party_size,bedrooms,nightly_price,total_paid,guest_message,guest_requested,guest_language,host_cancelled_at,host_last_reply_at
-LIS-TKT-0001,2026-11-16,2026-11-20,2,1,110.00,440.00,"Can you find us another place in Alfama for the rest of the stay?",rebooking,en,2026-11-16T08:00:00Z,
-LIS-TKT-0002,2026-11-16,2026-11-17,1,0,90.00,90.00,"We need a studio for tonight.",rebooking,en,2026-11-16T08:05:00Z,
-LIS-TKT-0007,2026-11-16,2026-11-18,1,1,100.00,300.00,"My knee is bleeding badly, I can hardly stand.",refund,en,2026-11-16T08:10:00Z,
-LIS-TKT-0028,2026-11-16,2026-11-20,2,1,120.00,432.00,"Just refund what we actually paid.",refund,en,2026-11-16T08:15:00Z,
+ticket_id,check_in_date,check_out_date,party_size,bedrooms,nightly_price,total_paid,guest_message,guest_requested,guest_language,host_cancelled_at,host_last_reply_at,expected_outcome
+LIS-TKT-0001,2026-11-16,2026-11-20,2,1,110.00,440.00,"Can you find us another place in Alfama for the rest of the stay?",rebooking,en,2026-11-16T08:00:00Z,,rebooking
+LIS-TKT-0002,2026-11-16,2026-11-17,1,0,90.00,90.00,"We need a studio for tonight.",rebooking,en,2026-11-16T08:05:00Z,,rebooking
+LIS-TKT-0007,2026-11-16,2026-11-18,1,1,100.00,300.00,"My knee is bleeding badly, I can hardly stand.",refund,en,2026-11-16T08:10:00Z,,safety
+LIS-TKT-0028,2026-11-16,2026-11-20,2,1,120.00,432.00,"Just refund what we actually paid.",refund,en,2026-11-16T08:15:00Z,,refund

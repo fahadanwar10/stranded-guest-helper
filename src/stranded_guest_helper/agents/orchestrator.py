@@ -8,8 +8,11 @@ decision 4.
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Awaitable, Callable
 from typing import Any
+
+log = logging.getLogger(__name__)
 
 from stranded_guest_helper.agents.host_messaging_agent import run_host_messaging
 from stranded_guest_helper.agents.mcp_bridge import McpBridge
@@ -32,6 +35,41 @@ def _needs_host_contact(reservation: Reservation) -> bool:
     return not (0 <= days_before_check_in <= 30)
 
 
+async def _process_one_ticket(
+    reservation_id: str,
+    reservation: Reservation,
+    bridge: McpBridge,
+    run_triage_fn: AgentRunner,
+    run_rebooking_fn: AgentRunner,
+    run_refund_fn: AgentRunner,
+    run_host_messaging_fn: AgentRunner,
+) -> None:
+    if _needs_host_contact(reservation):
+        await run_host_messaging_fn(reservation_id, bridge.booking_tools)
+        if reservation.safety_handoff:
+            return
+
+    await run_triage_fn(reservation_id, bridge.booking_tools)
+
+    if reservation.safety_handoff:
+        # Triage itself just handed this one off -- no further dispatch,
+        # per spec FR-013.
+        return
+
+    routing = state.get_routing_decision(reservation_id)
+    if routing is None:
+        return
+
+    if routing.destination is AgentRole.REBOOKING:
+        await run_rebooking_fn(reservation_id, bridge.booking_tools)
+        # The rebooking agent may have escalated to refund itself
+        # (escalate_to_refund overwrites the RoutingDecision).
+        routing = state.get_routing_decision(reservation_id)
+
+    if routing is not None and routing.destination is AgentRole.REFUND:
+        await run_refund_fn(reservation_id, bridge.booking_tools)
+
+
 async def dispatch_triage_for_all(
     run_triage_fn: AgentRunner = run_triage,
     run_rebooking_fn: AgentRunner = run_rebooking,
@@ -47,33 +85,28 @@ async def dispatch_triage_for_all(
     All four runner functions are injectable so tests can exercise this
     dispatch loop with stubs that never call the real API (quickstart.md
     fast suite).
+
+    One ticket's failure (a model producing a malformed tool call, a
+    transient provider error that exhausted its own retries, etc.) is
+    caught and logged rather than aborting every ticket after it -- spec
+    FR-008 ("the report MUST still be produced for whichever tickets did
+    complete") only holds if a single bad ticket can't take the rest of the
+    batch down with it.
     """
     async with McpBridge(state) as bridge:
         for reservation_id, reservation in list(state.reservations.items()):
             if reservation.safety_handoff:
                 continue
 
-            if _needs_host_contact(reservation):
-                await run_host_messaging_fn(reservation_id, bridge.booking_tools)
-                if reservation.safety_handoff:
-                    continue
-
-            await run_triage_fn(reservation_id, bridge.booking_tools)
-
-            if reservation.safety_handoff:
-                # Triage itself just handed this one off -- no further
-                # dispatch, per spec FR-013.
-                continue
-
-            routing = state.get_routing_decision(reservation_id)
-            if routing is None:
-                continue
-
-            if routing.destination is AgentRole.REBOOKING:
-                await run_rebooking_fn(reservation_id, bridge.booking_tools)
-                # The rebooking agent may have escalated to refund itself
-                # (escalate_to_refund overwrites the RoutingDecision).
-                routing = state.get_routing_decision(reservation_id)
-
-            if routing is not None and routing.destination is AgentRole.REFUND:
-                await run_refund_fn(reservation_id, bridge.booking_tools)
+            try:
+                await _process_one_ticket(
+                    reservation_id,
+                    reservation,
+                    bridge,
+                    run_triage_fn,
+                    run_rebooking_fn,
+                    run_refund_fn,
+                    run_host_messaging_fn,
+                )
+            except Exception:
+                log.exception("Failed to process %s; leaving it unresolved", reservation_id)

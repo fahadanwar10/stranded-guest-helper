@@ -49,6 +49,8 @@ only validates and records that conclusion — it does not re-derive it.
 | Reason | Meaning |
 |---|---|
 | `reservation_not_found` | `reservation_id` has no matching record |
+| `invalid_ticket_type` | `ticket_type` is not one of `"safety"`, `"rebooking"`, `"refund"` |
+| `invalid_safety_signal` | `safety_signals` contains a value outside the five signal names in `data-model.md` |
 | `safety_signals_required_for_safety_type` | `ticket_type == "safety"` but `safety_signals` is empty |
 | `safety_signals_must_be_empty` | `ticket_type != "safety"` but `safety_signals` is non-empty |
 | `qualifying_condition_required` | `qualifies` is `true` but `qualifying_condition` is `null` |
@@ -58,6 +60,13 @@ only validates and records that conclusion — it does not re-derive it.
 - Validates the `ClassificationResult` invariant from `data-model.md` before recording anything;
   an invalid combination is rejected with no state change, forcing the calling agent to correct its
   own call rather than silently recording an inconsistent result.
+- **Correction found running `003-ticket-run-report` live**: the `ticket_type`/`safety_signals`
+  input types are declared as enums in the tool's schema, but that schema is a hint, not an
+  enforced guarantee, on every calling harness — an OpenRouter-driven model handed back
+  `"no_working_access"` (a `qualifying_condition` value) inside `safety_signals`. Both fields are
+  now validated explicitly and rejected with `invalid_ticket_type`/`invalid_safety_signal` before
+  anything is recorded, rather than raising an uncaught `ValueError` — which, before this fix,
+  crashed the entire batch run, not just the one ticket.
 - On success, stores a `ClassificationResult` keyed by `reservation_id`. A second call for the same
   reservation overwrites the prior result — triage classifies a ticket exactly once per run, but
   this tool does not itself enforce "exactly once"; the orchestrator does, by calling triage only

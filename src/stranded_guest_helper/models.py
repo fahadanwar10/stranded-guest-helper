@@ -159,6 +159,10 @@ class RoutingDecision:
     reservation_id: str
     destination: AgentRole
     decided_at: datetime
+    # 003-ticket-run-report addition (data-model.md RoutingDecision.reason):
+    # None for a direct route_to_agent call; the escalation reason
+    # ("no_comparable_listing" / "guest_declined") when set by escalate_to_refund.
+    reason: str | None = None
 
 
 @dataclass
